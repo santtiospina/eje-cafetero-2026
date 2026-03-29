@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eje Cafetero 2026 — Comparador de Itinerarios</title>
+
+  <!-- Leaflet (mapa interactivo, sin API key) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Font Awesome (íconos) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ============================================================
+       VARIABLES Y RESET
+    ============================================================ */
+    :root {
+      /* Opción A — Azul cafetero */
+      --a:       #3b82f6;
+      --a-dark:  #1d4ed8;
+      --a-glow:  rgba(59,130,246,0.15);
+
+      /* Opción B — Naranja termal */
+      --b:       #f97316;
+      --b-dark:  #c2410c;
+      --b-glow:  rgba(249,115,22,0.15);
+
+      /* Tema activo — cambia con JS */
+      --cur:       #3b82f6;
+      --cur-dark:  #1d4ed8;
+      --cur-glow:  rgba(59,130,246,0.15);
+
+      /* Paleta de fondo oscuro */
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --surface2:  #1f2937;
+      --border:    #30363d;
+      --text:      #e6edf3;
+      --muted:     #7d8590;
+
+      --radius:    10px;
+      --shadow:    0 4px 24px rgba(0,0,0,0.4);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ============================================================
+       HEADER
+    ============================================================ */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      z-index: 200;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-brand .logo {
+      width: 34px; height: 34px;
+      border-radius: 8px;
+      background: var(--cur);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px;
+      color: white;
+      transition: background 0.35s;
+      flex-shrink: 0;
+    }
+
+    .header-brand h1 { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .header-brand p  { font-size: 11px; color: var(--muted); }
+
+    /* Selector A / B */
+    .option-switch {
+      display: flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .opt-btn {
+      padding: 7px 18px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 7px;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      transition: all 0.25s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .opt-btn.sel-a { background: var(--a); color: #fff; }
+    .opt-btn.sel-b { background: var(--b); color: #fff; }
+
+    /* Badge "diferente" */
+    .diff-badge {
+      font-size: 9px;
+      padding: 1px 5px;
+      border-radius: 10px;
+      background: var(--cur-glow);
+      color: var(--cur);
+      border: 1px solid var(--cur);
+      font-weight: 700;
+      transition: all 0.3s;
+    }
+
+    /* ============================================================
+       LAYOUT PRINCIPAL
+    ============================================================ */
+    .main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ============================================================
+       SIDEBAR
+    ============================================================ */
+    .sidebar {
+      width: 260px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .sidebar-opt-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .opt-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--cur);
+      transition: background 0.35s;
+      flex-shrink: 0;
+    }
+
+    #opt-label { font-size: 12px; font-weight: 600; }
+    #opt-tagline { font-size: 10px; color: var(--muted); margin-top: 1px; }
+
+    .sidebar-scroll {
+      overflow-y: auto;
+      flex: 1;
+      padding: 12px;
+    }
+
+    .sidebar-section-title {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 8px;
+      padding: 0 2px;
+    }
+
+    /* Tarjeta de día en sidebar */
+    .day-card {
+      padding: 11px 12px;
+      border-radius: var(--radius);
+      background: var(--surface2);
+      border: 1.5px solid transparent;
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .day-card::after {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      background: var(--cur);
+      transform: scaleY(0);
+      transform-origin: center;
+      transition: transform 0.2s, background 0.35s;
+    }
+
+    .day-card:hover { border-color: var(--border); }
+    .day-card.active { border-color: var(--cur); background: var(--bg); }
+    .day-card.active::after { transform: scaleY(1); }
+
+    .day-card-top {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 6px;
+    }
+
+    .day-num {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      background: var(--cur);
+      color: white;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.35s;
+    }
+
+    .day-card-info h3 { font-size: 13px; font-weight: 600; }
+    .day-card-info p  { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+    }
+
+    .tag {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 20px;
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    /* Resumen */
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .summary-row:last-child { border-bottom: none; }
+    .summary-row span:first-child { font-size: 11px; color: var(--muted); }
+    .summary-row span:last-child  { font-size: 12px; font-weight: 600; }
+
+    /* ============================================================
+       ÁREA PRINCIPAL (mapa + detalle)
+    ============================================================ */
+    .content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    /* MAPA */
+    #map {
+      height: 42%;
+      min-height: 220px;
+      flex-shrink: 0;
+      z-index: 1;
+    }
+
+    /* PANEL DETALLE */
+    .detail {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      align-content: start;
+    }
+
+    /* ── Cabecera del detalle ─────────────────────────────────── */
+    .detail-head {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .day-badge {
+      padding: 5px 14px;
+      background: var(--cur);
+      color: white;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: background 0.35s;
+      flex-shrink: 0;
+    }
+
+    .detail-head-title h2 { font-size: 18px; font-weight: 700; }
+    .detail-head-title p  { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* ── Tarjetas del detalle ─────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+
+    .card-title {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .card-title i { color: var(--cur); transition: color 0.35s; }
+
+    /* Desplazamientos */
+    .mov {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .mov:first-of-type { padding-top: 0; }
+    .mov:last-of-type  { border-bottom: none; padding-bottom: 0; }
+
+    .mov-icon {
+      width: 30px; height: 30px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px;
+      color: var(--cur);
+      flex-shrink: 0;
+      transition: color 0.35s;
+    }
+
+    .mov-route { font-size: 12px; font-weight: 500; line-height: 1.4; }
+    .mov-meta  {
+      display: flex; gap: 10px; margin-top: 3px;
+      font-size: 10px; color: var(--muted);
+    }
+    .mov-meta span { display: flex; align-items: center; gap: 3px; }
+    .mov-note  { font-size: 10px; color: var(--muted); margin-top: 2px; font-style: italic; }
+
+    /* Actividades */
+    .act {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .act:last-of-type { border-bottom: none; padding-bottom: 0; }
+    .act:first-of-type { padding-top: 0; }
+
+    .act-dot {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      font-size: 11px;
+      background: var(--cur-glow);
+      transition: background 0.35s;
+    }
+    .act-dot i { color: var(--cur); transition: color 0.35s; }
+
+    .act-name { font-size: 12px; font-weight: 500; }
+    .act-time { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .optional-pill {
+      display: inline-block;
+      font-size: 9px;
+      padding: 1px 5px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--muted);
+      margin-left: 5px;
+      vertical-align: middle;
+    }
+
+    /* Timeline */
+    .tl-card   { grid-column: 1 / -1; }
+    .tl-accom  { grid-column: 1 / -1; }
+
+    .timeline  { display: flex; flex-direction: column; }
+
+    .tl-item {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .tl-time {
+      width: 46px;
+      font-size: 10px;
+      color: var(--muted);
+      font-weight: 500;
+      text-align: right;
+      padding-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .tl-conn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex-shrink: 0;
+      width: 14px;
+    }
+
+    .tl-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--cur);
+      flex-shrink: 0;
+      transition: background 0.35s;
+      margin-top: 2px;
+    }
+
+    .tl-line {
+      width: 2px;
+      flex: 1;
+      min-height: 18px;
+      background: var(--border);
+      margin: 3px 0;
+    }
+
+    .tl-body {
+      padding-bottom: 14px;
+      flex: 1;
+      min-width: 0;
+    }
+    .tl-body h4 { font-size: 12px; font-weight: 600; }
+    .tl-body p  { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Hospedaje */
+    .accom-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .accom-icon {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      background: var(--cur);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; color: white;
+      flex-shrink: 0;
+      transition: background 0.35s;
+    }
+    .accom-info h4 { font-size: 14px; font-weight: 600; }
+    .accom-info p  { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Animación de entrada */
+    .fade-in {
+      animation: fadeUp 0.3s ease both;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+    /* Popup de Leaflet personalizado */
+    .leaflet-popup-content-wrapper {
+      background: var(--surface) !important;
+      color: var(--text) !important;
+      border: 1px solid var(--border) !important;
+      border-radius: 8px !important;
+      box-shadow: var(--shadow) !important;
+      font-family: 'Inter', sans-serif !important;
+    }
+    .leaflet-popup-tip { background: var(--surface) !important; }
+    .leaflet-popup-content { margin: 8px 12px !important; font-size: 12px !important; }
+
+    /* ============================================================
+       RESPONSIVE — MÓVIL
+    ============================================================ */
+    @media (max-width: 768px) {
+      body { overflow: auto; height: auto; min-height: 100dvh; }
+      .main  { flex-direction: column; }
+
+      .sidebar {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        max-height: 230px;
+      }
+
+      #map { height: 280px; }
+
+      .detail {
+        grid-template-columns: 1fr;
+        padding: 12px;
+      }
+
+      .detail-head  { grid-column: 1; }
+      .tl-card      { grid-column: 1; }
+      .tl-accom     { grid-column: 1; }
+
+      header { flex-wrap: wrap; }
+      .header-brand h1 { font-size: 14px; }
+    }
+
+    @media (max-width: 480px) {
+      .opt-btn { padding: 6px 12px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ============================================================
+     HEADER
+============================================================ -->
+<header>
+  <div class="header-brand">
+    <div class="logo"><i class="fas fa-map-marked-alt"></i></div>
+    <div>
+      <h1>Eje Cafetero 2026</h1>
+      <p>Comparador de itinerarios · Semana Santa</p>
+    </div>
+  </div>
+
+  <div class="option-switch">
+    <button class="opt-btn sel-a" id="btn-a" onclick="setOption('A')">
+      <i class="fas fa-coffee"></i> Opción A
+    </button>
+    <button class="opt-btn" id="btn-b" onclick="setOption('B')">
+      <i class="fas fa-fire"></i> Opción B
+    </button>
+  </div>
+</header>
+
+<!-- ============================================================
+     MAIN
+============================================================ -->
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-opt-info">
+      <div class="opt-dot"></div>
+      <div>
+        <div id="opt-label">Opción A — Clásica</div>
+        <div id="opt-tagline">Salento · Cocora · Parque del Café · Filandia</div>
+      </div>
+    </div>
+    <div class="sidebar-scroll">
+      <div class="sidebar-section-title">Itinerario</div>
+      <div id="day-list"></div>
+      <div class="sidebar-section-title" style="margin-top:16px;">Resumen</div>
+      <div id="summary"></div>
+    </div>
+  </aside>
+
+  <!-- CONTENT -->
+  <div class="content">
+    <div id="map"></div>
+    <div class="detail" id="detail"></div>
+  </div>
+
+</div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+/* ================================================================
+   DATOS DEL ITINERARIO
+================================================================ */
+
+const DATA = {
+
+  /* ─────────────────────────────────────────────────────────────
+     OPCIÓN A — Clásica Quindío
+  ───────────────────────────────────────────────────────────── */
+  A: {
+    name:    "Opción A — Clásica",
+    tagline: "Salento · Cocora · Parque del Café · Filandia",
+    color:   "#3b82f6",
+    days: [
+      {
+        id:    "jueves",
+        label: "Jueves",
+        num:   1,
+        title: "Llegada al Eje Cafetero",
+        sub:   "Aeropuerto El Edén → Salento",
+        tags:  ["Viaje", "Check-in", "Atardecer"],
+        diff:  false, // igual en ambas opciones
+        accommodation: { place: "Salento o Valle del Cocora", type: "Hotel / Finca" },
+        movements: [
+          { from: "Aeropuerto El Edén", to: "Circasia",  duration: "~30 min",    distance: "35 km", mode: "car",  note: "Vía Armenia–Circasia" },
+          { from: "Circasia",           to: "Salento",   duration: "20–25 min",  distance: "18 km", mode: "car",  note: "Carretera principal" }
+        ],
+        activities: [
+          { name: "Aterrizaje — Aeropuerto El Edén",       time: "Tarde",        icon: "fa-plane-arrival",    opt: false },
+          { name: "Parada en Circasia",                     time: "Tarde",        icon: "fa-store",            opt: false },
+          { name: "Check-in en Salento",                    time: "Tarde",        icon: "fa-key",              opt: false },
+          { name: "Atardecer — Mirador Alto de la Cruz",    time: "17:30–18:30",  icon: "fa-mountain",         opt: false },
+          { name: "Café + cena en el pueblo",               time: "19:00+",       icon: "fa-utensils",         opt: false }
+        ],
+        timeline: [
+          { time: "~15:00", label: "Llegada aeropuerto",      desc: "Aeropuerto El Edén, Armenia" },
+          { time: "15:45",  label: "Parada Circasia",         desc: "Pequeño pueblo cafetero" },
+          { time: "16:30",  label: "Llegada a Salento",       desc: "Check-in y primer recorrido" },
+          { time: "17:30",  label: "Mirador Alto de la Cruz", desc: "Las mejores vistas del pueblo" },
+          { time: "19:00",  label: "Cena en Salento",         desc: "Trucha, bandeja paisa o arepas" }
+        ],
+        points: [
+          { ll: [4.4528, -75.7664], label: "Aeropuerto El Edén",       em: "✈️", type: "airport" },
+          { ll: [4.6170, -75.6399], label: "Circasia",                  em: "☕", type: "stop"    },
+          { ll: [4.6389, -75.5709], label: "Salento",                   em: "🏘️", type: "main"    },
+          { ll: [4.6427, -75.5748], label: "Mirador Alto de la Cruz",   em: "⛰️", type: "act"     }
+        ],
+        route: [
+          [4.4528,-75.7664],[4.5200,-75.7200],[4.5700,-75.6700],
+          [4.6170,-75.6399],[4.6280,-75.6050],[4.6389,-75.5709]
+        ]
+      },
+
+      {
+        id:    "viernes",
+        label: "Viernes",
+        num:   2,
+        title: "Valle de Cocora + Finca Cafetera",
+        sub:   "Palmas de cera, jeep Willys y café de origen",
+        tags:  ["Naturaleza", "Senderismo", "Café"],
+        diff:  false,
+        accommodation: { place: "Salento o Valle del Cocora", type: "Hotel / Finca" },
+        movements: [
+          { from: "Salento",        to: "Valle de Cocora", duration: "~30 min",   distance: "12 km", mode: "jeep", note: "Jeep Willys típico del Quindío" },
+          { from: "Valle de Cocora",to: "Salento",         duration: "~30 min",   distance: "12 km", mode: "jeep", note: "Regreso en jeep" },
+          { from: "Salento",        to: "Finca El Ocaso",  duration: "15–20 min", distance: "5 km",  mode: "car",  note: "Finca cafetera de referencia" }
+        ],
+        activities: [
+          { name: "Salida al Valle de Cocora",              time: "6:30–7:00",    icon: "fa-person-hiking",    opt: false },
+          { name: "Caminata entre palmas de cera",          time: "7:00–10:30",   icon: "fa-tree",             opt: false },
+          { name: "Regreso en Jeep Willys",                 time: "~10:30",       icon: "fa-truck-pickup",     opt: false },
+          { name: "Almuerzo en Salento",                    time: "12:00–13:30",  icon: "fa-utensils",         opt: false },
+          { name: "Tour de café — Finca El Ocaso",          time: "14:00–16:00",  icon: "fa-mug-hot",          opt: false },
+          { name: "Visita a Filandia",                      time: "16:30+",       icon: "fa-church",           opt: true  }
+        ],
+        timeline: [
+          { time: "6:30",  label: "Salida en jeep",           desc: "Desde la plaza de Salento" },
+          { time: "7:00",  label: "Valle de Cocora",          desc: "Inicio caminata entre palmas" },
+          { time: "10:30", label: "Regreso a Salento",        desc: "Almuerzo y descanso" },
+          { time: "14:00", label: "Finca El Ocaso",           desc: "Proceso del café de origen" },
+          { time: "16:30", label: "Filandia (opcional)",      desc: "Pueblo cafetero con vistas" }
+        ],
+        points: [
+          { ll: [4.6389,-75.5709], label: "Salento",             em: "🏘️", type: "main"     },
+          { ll: [4.6411,-75.4987], label: "Valle de Cocora",     em: "🌿", type: "main"     },
+          { ll: [4.6282,-75.5816], label: "Finca El Ocaso",      em: "☕", type: "act"      },
+          { ll: [4.6733,-75.6490], label: "Filandia (opcional)", em: "⛪", type: "optional" }
+        ],
+        route: [
+          [4.6389,-75.5709],[4.6400,-75.5350],[4.6411,-75.4987],
+          [4.6411,-75.4987],[4.6400,-75.5350],[4.6389,-75.5709],
+          [4.6300,-75.5760],[4.6282,-75.5816]
+        ]
+      },
+
+      {
+        id:    "sabado",
+        label: "Sábado",
+        num:   3,
+        title: "Parque del Café",
+        sub:   "Adrenalina y cultura cafetera",
+        tags:  ["Parque temático", "Atracciones"],
+        diff:  true,
+        accommodation: { place: "Salento o Valle del Cocora", type: "Hotel / Finca" },
+        movements: [
+          { from: "Salento",        to: "Parque del Café", duration: "45–60 min", distance: "55 km", mode: "car", note: "Vía Armenia–Montenegro" },
+          { from: "Parque del Café",to: "Salento",         duration: "45–60 min", distance: "55 km", mode: "car", note: "Regreso por la misma vía" }
+        ],
+        activities: [
+          { name: "Traslado al Parque del Café",  time: "8:00–9:00",   icon: "fa-route",    opt: false },
+          { name: "Parque del Café (4–6 horas)",  time: "9:00–15:00",  icon: "fa-star",     opt: false },
+          { name: "Regreso a Salento",            time: "~15:00",      icon: "fa-car",      opt: false },
+          { name: "Cena especial + noche en Salento", time: "19:00+",  icon: "fa-utensils", opt: false }
+        ],
+        timeline: [
+          { time: "8:00",  label: "Salida de Salento",      desc: "Dirección Montenegro" },
+          { time: "9:00",  label: "Parque del Café",        desc: "Atracciones y shows" },
+          { time: "15:00", label: "Regreso a Salento",      desc: "Tarde libre" },
+          { time: "19:00", label: "Cena en Salento",        desc: "Última noche en la región cafetera" }
+        ],
+        points: [
+          { ll: [4.6389,-75.5709], label: "Salento",          em: "🏘️", type: "main" },
+          { ll: [4.4394,-75.7222], label: "Parque del Café",  em: "🎡", type: "main" }
+        ],
+        route: [
+          [4.6389,-75.5709],[4.5900,-75.6100],[4.5200,-75.6700],
+          [4.4700,-75.7000],[4.4394,-75.7222]
+        ]
+      },
+
+      {
+        id:    "domingo",
+        label: "Domingo",
+        num:   4,
+        title: "Filandia + Salida",
+        sub:   "Mirador, café y vuelo de regreso",
+        tags:  ["Regreso", "Filandia", "Vuelo"],
+        diff:  true,
+        accommodation: null,
+        movements: [
+          { from: "Salento",       to: "Filandia",             duration: "~30 min",  distance: "25 km", mode: "car", note: "Carretera escénica" },
+          { from: "Filandia",      to: "Armenia",              duration: "40–50 min",distance: "30 km", mode: "car", note: "Vía principal" },
+          { from: "Armenia",       to: "Aeropuerto El Edén",   duration: "~20 min",  distance: "12 km", mode: "car", note: "Aeropuerto Internacional" }
+        ],
+        activities: [
+          { name: "Visita a Filandia",                     time: "8:00–11:00",  icon: "fa-church",          opt: false },
+          { name: "Mirador Colina Iluminada",              time: "9:00–10:00",  icon: "fa-binoculars",       opt: false },
+          { name: "Desayuno cafetero",                     time: "10:00",       icon: "fa-mug-hot",          opt: false },
+          { name: "Traslado a Armenia",                    time: "11:00",       icon: "fa-car",              opt: false },
+          { name: "Salida — Aeropuerto El Edén",           time: "~13:00",      icon: "fa-plane-departure",  opt: false }
+        ],
+        timeline: [
+          { time: "8:00",  label: "Salida a Filandia",         desc: "Pueblo cafetero tranquilo" },
+          { time: "9:00",  label: "Mirador Colina Iluminada",  desc: "Vistas panorámicas del Quindío" },
+          { time: "10:00", label: "Desayuno en Filandia",      desc: "Café de origen + arepa" },
+          { time: "11:00", label: "Traslado a Armenia",        desc: "Hacia el aeropuerto" },
+          { time: "13:00", label: "Aeropuerto El Edén",        desc: "¡Hasta pronto, Eje Cafetero!" }
+        ],
+        points: [
+          { ll: [4.6389,-75.5709], label: "Salento",             em: "🏘️", type: "main"    },
+          { ll: [4.6733,-75.6490], label: "Filandia",            em: "⛪",  type: "main"    },
+          { ll: [4.5339,-75.6811], label: "Armenia",             em: "🏙️", type: "stop"    },
+          { ll: [4.4528,-75.7664], label: "Aeropuerto El Edén",  em: "✈️", type: "airport" }
+        ],
+        route: [
+          [4.6389,-75.5709],[4.6500,-75.6100],[4.6733,-75.6490],
+          [4.6300,-75.6700],[4.5700,-75.6800],[4.5339,-75.6811],
+          [4.5000,-75.7200],[4.4528,-75.7664]
+        ]
+      }
+    ]
+  },
+
+  /* ─────────────────────────────────────────────────────────────
+     OPCIÓN B — Eje Cafetero + Termales
+  ───────────────────────────────────────────────────────────── */
+  B: {
+    name:    "Opción B — Termales",
+    tagline: "Salento · Cocora · Parque del Café · Termales Santa Rosa",
+    color:   "#f97316",
+    days: [
+      {
+        id:    "jueves",
+        label: "Jueves",
+        num:   1,
+        title: "Llegada al Eje Cafetero",
+        sub:   "Aeropuerto El Edén → Salento",
+        tags:  ["Viaje", "Check-in", "Atardecer"],
+        diff:  false,
+        accommodation: { place: "Salento o Valle del Cocora", type: "Hotel / Finca" },
+        movements: [
+          { from: "Aeropuerto El Edén", to: "Circasia", duration: "~30 min",   distance: "35 km", mode: "car", note: "Vía Armenia–Circasia" },
+          { from: "Circasia",           to: "Salento",  duration: "20–25 min", distance: "18 km", mode: "car", note: "Carretera principal" }
+        ],
+        activities: [
+          { name: "Aterrizaje — Aeropuerto El Edén",     time: "Tarde",       icon: "fa-plane-arrival",   opt: false },
+          { name: "Parada en Circasia",                   time: "Tarde",       icon: "fa-store",           opt: false },
+          { name: "Check-in en Salento",                  time: "Tarde",       icon: "fa-key",             opt: false },
+          { name: "Atardecer — Mirador Alto de la Cruz",  time: "17:30–18:30", icon: "fa-mountain",        opt: false },
+          { name: "Café + cena en el pueblo",             time: "19:00+",      icon: "fa-utensils",        opt: false }
+        ],
+        timeline: [
+          { time: "~15:00", label: "Llegada aeropuerto",       desc: "Aeropuerto El Edén, Armenia" },
+          { time: "15:45",  label: "Parada Circasia",          desc: "Pequeño pueblo cafetero" },
+          { time: "16:30",  label: "Llegada a Salento",        desc: "Check-in y primer recorrido" },
+          { time: "17:30",  label: "Mirador Alto de la Cruz",  desc: "Las mejores vistas del pueblo" },
+          { time: "19:00",  label: "Cena en Salento",          desc: "Trucha, bandeja paisa o arepas" }
+        ],
+        points: [
+          { ll: [4.4528,-75.7664], label: "Aeropuerto El Edén",     em: "✈️", type: "airport" },
+          { ll: [4.6170,-75.6399], label: "Circasia",                em: "☕", type: "stop"    },
+          { ll: [4.6389,-75.5709], label: "Salento",                 em: "🏘️", type: "main"    },
+          { ll: [4.6427,-75.5748], label: "Mirador Alto de la Cruz", em: "⛰️", type: "act"     }
+        ],
+        route: [
+          [4.4528,-75.7664],[4.5200,-75.7200],[4.5700,-75.6700],
+          [4.6170,-75.6399],[4.6280,-75.6050],[4.6389,-75.5709]
+        ]
+      },
+
+      {
+        id:    "viernes",
+        label: "Viernes",
+        num:   2,
+        title: "Valle de Cocora + Finca Cafetera",
+        sub:   "Palmas de cera, jeep Willys y café de origen",
+        tags:  ["Naturaleza", "Senderismo", "Café"],
+        diff:  false,
+        accommodation: { place: "Salento o Valle del Cocora", type: "Hotel / Finca" },
+        movements: [
+          { from: "Salento",        to: "Valle de Cocora", duration: "~30 min",   distance: "12 km", mode: "jeep", note: "Jeep Willys típico del Quindío" },
+          { from: "Valle de Cocora",to: "Salento",         duration: "~30 min",   distance: "12 km", mode: "jeep", note: "Regreso en jeep" },
+          { from: "Salento",        to: "Finca El Ocaso",  duration: "15–20 min", distance: "5 km",  mode: "car",  note: "Finca cafetera de referencia" }
+        ],
+        activities: [
+          { name: "Salida al Valle de Cocora",              time: "6:30–7:00",  icon: "fa-person-hiking",  opt: false },
+          { name: "Caminata entre palmas de cera",          time: "7:00–10:30", icon: "fa-tree",           opt: false },
+          { name: "Regreso en Jeep Willys",                 time: "~10:30",     icon: "fa-truck-pickup",   opt: false },
+          { name: "Almuerzo en Salento",                    time: "12:00–13:30",icon: "fa-utensils",       opt: false },
+          { name: "Tour de café — Finca El Ocaso",          time: "14:00–16:00",icon: "fa-mug-hot",        opt: false },
+          { name: "Visita a Filandia",                      time: "16:30+",     icon: "fa-church",         opt: true  }
+        ],
+        timeline: [
+          { time: "6:30",  label: "Salida en jeep",       desc: "Desde la plaza de Salento" },
+          { time: "7:00",  label: "Valle de Cocora",      desc: "Inicio caminata entre palmas" },
+          { time: "10:30", label: "Regreso a Salento",    desc: "Almuerzo y descanso" },
+          { time: "14:00", label: "Finca El Ocaso",       desc: "Proceso del café de origen" },
+          { time: "16:30", label: "Filandia (opcional)",  desc: "Pueblo cafetero con vistas" }
+        ],
+        points: [
+          { ll: [4.6389,-75.5709], label: "Salento",             em: "🏘️", type: "main"     },
+          { ll: [4.6411,-75.4987], label: "Valle de Cocora",     em: "🌿", type: "main"     },
+          { ll: [4.6282,-75.5816], label: "Finca El Ocaso",      em: "☕", type: "act"      },
+          { ll: [4.6733,-75.6490], label: "Filandia (opcional)", em: "⛪", type: "optional" }
+        ],
+        route: [
+          [4.6389,-75.5709],[4.6400,-75.5350],[4.6411,-75.4987],
+          [4.6411,-75.4987],[4.6400,-75.5350],[4.6389,-75.5709],
+          [4.6300,-75.5760],[4.6282,-75.5816]
+        ]
+      },
+
+      {
+        id:    "sabado",
+        label: "Sábado",
+        num:   3,
+        title: "Parque del Café + Termales Santa Rosa",
+        sub:   "De la adrenalina a las aguas termales",
+        tags:  ["Parque temático", "Termales", "Relax"],
+        diff:  true,
+        accommodation: { place: "Termales Santa Rosa de Cabal", type: "Hotel Termal ♨️" },
+        movements: [
+          { from: "Salento",          to: "Parque del Café",        duration: "45–60 min", distance: "55 km", mode: "car", note: "Vía Armenia–Montenegro" },
+          { from: "Parque del Café",  to: "Pereira",                duration: "~1h 30min", distance: "60 km", mode: "car", note: "Por Montenegro hacia Pereira" },
+          { from: "Pereira",          to: "Santa Rosa de Cabal",    duration: "~30 min",   distance: "18 km", mode: "car", note: "Autopista al Mar" },
+          { from: "Santa Rosa de Cabal", to: "Termales Santa Rosa", duration: "20–30 min", distance: "12 km", mode: "car", note: "Subida a los termales" }
+        ],
+        activities: [
+          { name: "Traslado al Parque del Café",          time: "8:00–9:00",  icon: "fa-route",          opt: false },
+          { name: "Parque del Café (4 horas aprox.)",     time: "9:00–13:00", icon: "fa-star",           opt: false },
+          { name: "Traslado Pereira → Santa Rosa",        time: "13:00–15:00",icon: "fa-car",            opt: false },
+          { name: "Check-in y noche en termales",         time: "16:00+",     icon: "fa-fire",           opt: false }
+        ],
+        timeline: [
+          { time: "8:00",  label: "Salida de Salento",         desc: "Dirección Montenegro" },
+          { time: "9:00",  label: "Parque del Café",           desc: "Mañana de atracciones" },
+          { time: "13:00", label: "Salida hacia Pereira",      desc: "Con destino a los termales" },
+          { time: "15:00", label: "Santa Rosa de Cabal",       desc: "Pueblo cafetero y termal" },
+          { time: "16:00", label: "Check-in Termales",         desc: "Aguas termales + cena" }
+        ],
+        points: [
+          { ll: [4.6389,-75.5709], label: "Salento",               em: "🏘️", type: "main"    },
+          { ll: [4.4394,-75.7222], label: "Parque del Café",        em: "🎡", type: "main"    },
+          { ll: [4.8143,-75.6946], label: "Pereira",                em: "🏙️", type: "stop"    },
+          { ll: [4.8694,-75.6170], label: "Santa Rosa de Cabal",    em: "🌡️", type: "stop"    },
+          { ll: [4.8785,-75.5686], label: "Termales Santa Rosa",    em: "♨️", type: "main"    }
+        ],
+        route: [
+          [4.6389,-75.5709],[4.5900,-75.6100],[4.5200,-75.6700],
+          [4.4700,-75.7000],[4.4394,-75.7222],
+          [4.5000,-75.7200],[4.6000,-75.7100],[4.7000,-75.6900],
+          [4.8143,-75.6946],[4.8400,-75.6500],[4.8694,-75.6170],
+          [4.8785,-75.5686]
+        ]
+      },
+
+      {
+        id:    "domingo",
+        label: "Domingo",
+        num:   4,
+        title: "Mañana en Termales + Salida",
+        sub:   "Relax matutino y vuelo desde Matecaña",
+        tags:  ["Termales", "Regreso", "Vuelo"],
+        diff:  true,
+        accommodation: null,
+        movements: [
+          { from: "Termales Santa Rosa", to: "Pereira",               duration: "1–1.5 h",  distance: "30 km", mode: "car", note: "Bajada + posible tráfico festivo" },
+          { from: "Pereira",             to: "Aeropuerto Matecaña",   duration: "20–30 min", distance: "5 km",  mode: "car", note: "Aeropuerto Internacional Matecaña" }
+        ],
+        activities: [
+          { name: "Mañana en aguas termales",                   time: "7:00–10:00",  icon: "fa-water",          opt: false },
+          { name: "Desayuno en los termales",                   time: "8:00–9:00",   icon: "fa-mug-hot",        opt: false },
+          { name: "Caminata por la selva termal",               time: "9:00–10:00",  icon: "fa-person-hiking",  opt: true  },
+          { name: "Traslado a Pereira",                         time: "10:30–12:00", icon: "fa-car",            opt: false },
+          { name: "Salida — Aeropuerto Matecaña",               time: "~13:00",      icon: "fa-plane-departure",opt: false }
+        ],
+        timeline: [
+          { time: "7:00",  label: "Mañana en termales",    desc: "Último baño en aguas termales" },
+          { time: "8:30",  label: "Desayuno",              desc: "En las instalaciones del hotel" },
+          { time: "10:30", label: "Salida hacia Pereira",  desc: "Con tiempo para el vuelo" },
+          { time: "12:00", label: "Llegada a Pereira",     desc: "Centro de la ciudad" },
+          { time: "13:00", label: "Aeropuerto Matecaña",   desc: "¡Hasta pronto, Eje Cafetero!" }
+        ],
+        points: [
+          { ll: [4.8785,-75.5686], label: "Termales Santa Rosa",   em: "♨️", type: "main"    },
+          { ll: [4.8694,-75.6170], label: "Santa Rosa de Cabal",   em: "🌡️", type: "stop"    },
+          { ll: [4.8143,-75.6946], label: "Pereira",               em: "🏙️", type: "stop"    },
+          { ll: [4.8127,-75.7398], label: "Aeropuerto Matecaña",   em: "✈️", type: "airport" }
+        ],
+        route: [
+          [4.8785,-75.5686],[4.8694,-75.6170],
+          [4.8400,-75.6500],[4.8143,-75.6946],[4.8127,-75.7398]
+        ]
+      }
+    ]
+  }
+};
+
+/* ================================================================
+   ESTADO
+================================================================ */
+let curOpt    = 'A';
+let curDayIdx = 0;
+let map       = null;
+let mapLayers = [];
+let routeAnim = null;
+
+/* ================================================================
+   INICIALIZACIÓN DEL MAPA
+================================================================ */
+function initMap() {
+  map = L.map('map', { zoomControl: true, attributionControl: false })
+         .setView([4.65, -75.65], 10);
+
+  // Tiles oscuros de CartoDB (sin API key)
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    subdomains: 'abcd',
+    maxZoom: 19
+  }).addTo(map);
+
+  L.control.attribution({ position: 'bottomright', prefix: '© OSM / CARTO' }).addTo(map);
+}
+
+/* ================================================================
+   MAPA — RENDERIZADO DEL DÍA
+================================================================ */
+function renderMap() {
+  // Limpiar capas anteriores y animación
+  if (routeAnim) clearInterval(routeAnim);
+  mapLayers.forEach(l => map.removeLayer(l));
+  mapLayers = [];
+
+  const opt   = DATA[curOpt];
+  const day   = opt.days[curDayIdx];
+  const color = opt.color;
+
+  // Línea punteada de fondo (ruta completa)
+  const bgLine = L.polyline(day.route, {
+    color, weight: 2, opacity: 0.3, dashArray: '6, 5'
+  }).addTo(map);
+  mapLayers.push(bgLine);
+
+  // Línea animada (trazado progresivo)
+  const fgLine = L.polyline([], {
+    color, weight: 4, opacity: 0.9, lineJoin: 'round'
+  }).addTo(map);
+  mapLayers.push(fgLine);
+
+  let i = 0;
+  routeAnim = setInterval(() => {
+    if (i >= day.route.length) { clearInterval(routeAnim); return; }
+    fgLine.addLatLng(day.route[i]);
+    i++;
+  }, 60);
+
+  // Marcadores
+  day.points.forEach((pt, idx) => {
+    const isMain     = pt.type === 'main';
+    const isAirport  = pt.type === 'airport';
+    const isOptional = pt.type === 'optional';
+    const isStop     = pt.type === 'stop';
+    const isAct      = pt.type === 'act';
+
+    let size, anchor, html;
+
+    if (isMain || isAirport) {
+      size   = [42, 42];
+      anchor = [21, 42];
+      html   = `
+        <div style="
+          width:42px; height:42px;
+          background:${color};
+          border-radius:50% 50% 50% 0;
+          transform:rotate(-45deg);
+          border:3px solid #fff;
+          box-shadow:0 3px 14px rgba(0,0,0,0.5);
+          display:flex; align-items:center; justify-content:center;
+        ">
+          <span style="transform:rotate(45deg); font-size:16px; line-height:1;">${pt.em}</span>
+        </div>`;
+    } else if (isOptional) {
+      size   = [34, 34];
+      anchor = [17, 17];
+      html   = `
+        <div style="
+          width:34px; height:34px;
+          background:#1f2937;
+          border-radius:50%;
+          border:2px dashed ${color};
+          display:flex; align-items:center; justify-content:center;
+          font-size:14px;
+          box-shadow:0 2px 8px rgba(0,0,0,0.4);
+        ">${pt.em}</div>`;
+    } else {
+      size   = [32, 32];
+      anchor = [16, 16];
+      html   = `
+        <div style="
+          width:32px; height:32px;
+          background:#1f2937;
+          border-radius:50%;
+          border:2px solid ${color};
+          display:flex; align-items:center; justify-content:center;
+          font-size:13px;
+          box-shadow:0 2px 8px rgba(0,0,0,0.4);
+        ">${pt.em}</div>`;
+    }
+
+    const icon   = L.divIcon({ html, iconSize: size, iconAnchor: anchor, className: '' });
+    const marker = L.marker(pt.ll, { icon })
+      .addTo(map)
+      .bindPopup(`
+        <div style="font-family:'Inter',sans-serif; min-width:110px;">
+          <strong style="font-size:13px;">${pt.label}</strong>
+          ${isOptional ? '<br><span style="font-size:10px;color:#7d8590;">Opcional</span>' : ''}
+        </div>
+      `, { closeButton: false });
+
+    mapLayers.push(marker);
+  });
+
+  // Ajustar vista a los puntos del día
+  if (day.points.length > 0) {
+    const bounds = L.latLngBounds(day.points.map(p => p.ll));
+    map.fitBounds(bounds, { padding: [44, 44] });
+  }
+}
+
+/* ================================================================
+   SIDEBAR
+================================================================ */
+function renderSidebar() {
+  const opt = DATA[curOpt];
+
+  document.getElementById('opt-label').textContent   = opt.name;
+  document.getElementById('opt-tagline').textContent = opt.tagline;
+  document.querySelector('.opt-dot').style.background = opt.color;
+
+  // Lista de días
+  const list = document.getElementById('day-list');
+  list.innerHTML = '';
+
+  opt.days.forEach((day, idx) => {
+    const active = idx === curDayIdx;
+    const div    = document.createElement('div');
+    div.className = 'day-card' + (active ? ' active' : '');
+    div.onclick   = () => selectDay(idx);
+    div.innerHTML = `
+      <div class="day-card-top">
+        <div class="day-num">${day.num}</div>
+        <div class="day-card-info">
+          <h3>${day.label} ${day.diff ? '<span class="diff-badge">≠</span>' : ''}</h3>
+          <p>${day.title}</p>
+        </div>
+      </div>
+      <div class="tags">${day.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
+    `;
+    list.appendChild(div);
+  });
+
+  // Resumen estadístico
+  const totalMov = opt.days.reduce((s, d) => s + d.movements.length, 0);
+  const totalAct = opt.days.reduce((s, d) => s + d.activities.filter(a => !a.opt).length, 0);
+  const diffDays = opt.days.filter(d => d.diff).length;
+
+  document.getElementById('summary').innerHTML = `
+    <div>
+      <div class="summary-row">
+        <span>Días</span>
+        <span>${opt.days.length} días</span>
+      </div>
+      <div class="summary-row">
+        <span>Desplazamientos</span>
+        <span>${totalMov}</span>
+      </div>
+      <div class="summary-row">
+        <span>Actividades</span>
+        <span>${totalAct}</span>
+      </div>
+      ${diffDays > 0 ? `
+      <div class="summary-row">
+        <span>Días únicos vs A/B</span>
+        <span style="color:var(--cur);">${diffDays} <span class="diff-badge">≠</span></span>
+      </div>` : ''}
+    </div>
+  `;
+}
+
+/* ================================================================
+   DETALLE DEL DÍA
+================================================================ */
+function modeIcon(mode) {
+  return { car: 'fa-car', jeep: 'fa-truck-pickup', bus: 'fa-bus',
+           walk: 'fa-person-walking', plane: 'fa-plane', taxi: 'fa-taxi' }[mode] || 'fa-car';
+}
+
+function renderDetail() {
+  const opt   = DATA[curOpt];
+  const day   = opt.days[curDayIdx];
+  const color = opt.color;
+  const panel = document.getElementById('detail');
+
+  panel.innerHTML = `
+    <!-- Cabecera -->
+    <div class="detail-head fade-in">
+      <span class="day-badge">${day.label} · Día ${day.num}</span>
+      <div class="detail-head-title">
+        <h2>${day.title}</h2>
+        <p>${day.sub}</p>
+      </div>
+    </div>
+
+    <!-- Desplazamientos -->
+    <div class="card fade-in">
+      <div class="card-title"><i class="fas fa-route"></i> Desplazamientos</div>
+      ${day.movements.map(m => `
+        <div class="mov">
+          <div class="mov-icon"><i class="fas ${modeIcon(m.mode)}"></i></div>
+          <div>
+            <div class="mov-route">
+              ${m.from}
+              <i class="fas fa-arrow-right" style="font-size:8px;color:var(--muted);margin:0 3px;"></i>
+              ${m.to}
+            </div>
+            <div class="mov-meta">
+              <span><i class="fas fa-clock"></i> ${m.duration}</span>
+              <span><i class="fas fa-road"></i> ${m.distance}</span>
+            </div>
+            ${m.note ? `<div class="mov-note">${m.note}</div>` : ''}
+          </div>
+        </div>
+      `).join('')}
+    </div>
+
+    <!-- Actividades -->
+    <div class="card fade-in">
+      <div class="card-title"><i class="fas fa-list-check"></i> Actividades</div>
+      ${day.activities.map(a => `
+        <div class="act">
+          <div class="act-dot" style="background:${color}22;">
+            <i class="fas ${a.icon}" style="color:${color};font-size:11px;"></i>
+          </div>
+          <div>
+            <div class="act-name">
+              ${a.name}
+              ${a.opt ? '<span class="optional-pill">opcional</span>' : ''}
+            </div>
+            <div class="act-time">${a.time}</div>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+
+    <!-- Agenda del día -->
+    <div class="card tl-card fade-in">
+      <div class="card-title"><i class="fas fa-clock"></i> Agenda del día</div>
+      <div class="timeline">
+        ${day.timeline.map((item, idx) => `
+          <div class="tl-item">
+            <div class="tl-time">${item.time}</div>
+            <div class="tl-conn">
+              <div class="tl-dot" style="background:${color};"></div>
+              ${idx < day.timeline.length - 1 ? '<div class="tl-line"></div>' : ''}
+            </div>
+            <div class="tl-body">
+              <h4>${item.label}</h4>
+              <p>${item.desc}</p>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <!-- Hospedaje -->
+    <div class="card tl-accom fade-in">
+      <div class="card-title"><i class="fas fa-bed"></i> Hospedaje</div>
+      <div class="accom-row">
+        <div class="accom-icon" style="background:${color};">
+          <i class="fas ${day.accommodation ? 'fa-bed' : 'fa-plane-departure'}"></i>
+        </div>
+        <div class="accom-info">
+          ${day.accommodation
+            ? `<h4>${day.accommodation.place}</h4><p>${day.accommodation.type}</p>`
+            : `<h4>Día de regreso</h4><p>Sin hospedaje · Vuelo de salida</p>`
+          }
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ================================================================
+   ACCIONES
+================================================================ */
+function setOption(opt) {
+  curOpt    = opt;
+  curDayIdx = 0;
+
+  const color = DATA[opt].color;
+
+  // Actualizar variable CSS --cur en tiempo real
+  const root = document.documentElement;
+  root.style.setProperty('--cur',      color);
+  root.style.setProperty('--cur-dark', opt === 'A' ? '#1d4ed8' : '#c2410c');
+  root.style.setProperty('--cur-glow', opt === 'A'
+    ? 'rgba(59,130,246,0.15)'
+    : 'rgba(249,115,22,0.15)');
+
+  // Logo header
+  document.querySelector('.header-brand .logo').style.background = color;
+
+  // Botones
+  document.getElementById('btn-a').className = 'opt-btn' + (opt === 'A' ? ' sel-a' : '');
+  document.getElementById('btn-b').className = 'opt-btn' + (opt === 'B' ? ' sel-b' : '');
+
+  renderSidebar();
+  renderDetail();
+  renderMap();
+}
+
+function selectDay(idx) {
+  curDayIdx = idx;
+  renderSidebar();
+  renderDetail();
+  renderMap();
+}
+
+/* ================================================================
+   ARRANQUE
+================================================================ */
+document.addEventListener('DOMContentLoaded', () => {
+  initMap();
+  setOption('A'); // estado inicial
+});
+</script>
+</body>
+</html>
